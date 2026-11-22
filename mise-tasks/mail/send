@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+#MISE description="Send an email from an alias via POST /api/send (dry-run unless --apply)"
+#MISE quiet=true
+#USAGE flag "--alias <alias>" required=#true help="Sender alias address or numeric ID"
+#USAGE flag "--to <email>" required=#true help="Recipient email address"
+#USAGE flag "--subject <subject>" required=#true help="Email subject"
+#USAGE flag "--text <body>" required=#true help="Plain-text email body"
+#USAGE flag "--apply" help="Send real email (default is dry-run)"
+#USAGE flag "--json" help="Output raw JSON"
+set -euo pipefail
+source "${MISE_CONFIG_ROOT}/lib/cf.sh"
+
+apply="${usage_apply:-false}"
+body=$(jq -cn \
+  --arg alias "$usage_alias" \
+  --arg to "$usage_to" \
+  --arg subject "$usage_subject" \
+  --arg text "$usage_text" '
+  {alias: $alias, to: $to, subject: $subject, text: $text}
+')
+
+if [ "$apply" != "true" ]; then
+  if [ "${usage_json:-false}" = "true" ]; then
+    jq -cn --argjson payload "$body" '{dry_run: true, action: "POST", path: "/api/send", payload: $payload}'
+  else
+    printf '[mail] would POST /api/send from %s -> %s subject="%s"\n' "$usage_alias" "$usage_to" "$usage_subject"
+    printf '(dry run; pass --apply to send real mail)\n'
+  fi
+  exit 0
+fi
+
+res=$(api_call POST "/api/send" "$body")
+if [ "${usage_json:-false}" = "true" ]; then
+  printf '%s\n' "$res" | jq .
+else
+  printf '%s\n' "$res" | jq -r '"sent via=\(.via) id=\(.id // "-") reverse=\(.reverse)"'
+fi

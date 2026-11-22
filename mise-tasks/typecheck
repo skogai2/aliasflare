@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Run TypeScript typechecking across worker, tests, and config"
+set -euo pipefail
+cd "${MISE_CONFIG_ROOT}"
+exec npm run typecheck

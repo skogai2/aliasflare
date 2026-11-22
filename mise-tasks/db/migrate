@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+#MISE description="Apply pending D1 migrations from migrations/ (dry-run unless --apply)"
+#MISE quiet=true
+#USAGE flag "--local" help="Run against local D1 simulation state"
+#USAGE flag "--apply" help="Apply migrations live (default is dry-run)"
+#USAGE flag "--json" help="Output raw JSON"
+set -euo pipefail
+source "${MISE_CONFIG_ROOT}/lib/cf.sh"
+
+apply="${usage_apply:-false}"
+args=(d1 migrations apply "$SKOGMAIL_D1_ID" --dir "${MISE_CONFIG_ROOT}/migrations")
+[ "${usage_local:-false}" = "true" ] && args+=(--local)
+
+if [ "${usage_json:-false}" = "true" ]; then
+  cf_write "$apply" "${args[@]}" | jq .
+else
+  if [ "$apply" != "true" ]; then
+    args+=(--dry-run)
+  fi
+  cf "${args[@]}"
+  dry_run_note "$apply"
+fi

@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+#MISE description="Verify mise config, shell scripts, TypeScript types, unit tests, and cf dry-run deploy"
+#MISE quiet=true
+#USAGE flag "-q --quiet" help="Suppress ok lines on success"
+set -euo pipefail
+cd "${MISE_CONFIG_ROOT}"
+
+mise fmt --check
+
+ver=$(cf --version 2>/dev/null | tail -n 1 | tr -d '[:space:]')
+if [ "$ver" != "1.0.0-rc.2" ]; then
+  printf 'FAIL expected cf 1.0.0-rc.2, got %s\n' "$ver" >&2
+  exit 1
+fi
+
+bash -n lib/cf.sh
+count=0
+while IFS= read -r -d '' f; do
+  if [ ! -x "$f" ]; then
+    printf 'FAIL task script not executable: %s\n' "$f" >&2
+    exit 1
+  fi
+  bash -n "$f"
+  if grep -q '^#USAGE ' "$f"; then
+    usage lint "$f" >/dev/null
+  fi
+  count=$((count + 1))
+done < <(find mise-tasks -type f -print0 | sort -z)
+
+mise tasks >/dev/null
+
+if [ "${usage_quiet:-false}" = "true" ]; then
+  npm run --silent typecheck >/dev/null
+  npm run --silent test >/dev/null
+  npm run --silent deploy:dry >/dev/null
+else
+  npm run typecheck
+  npm test
+  npm run deploy:dry
+  printf 'ok   mise fmt --check\n'
+  printf 'ok   cf %s\n' "$ver"
+  printf 'ok   %s task scripts + lib/cf.sh pass bash -n, +x, and usage lint\n' "$count"
+  printf 'ok   tsc --noEmit, node --test, and cf deploy --dry-run\n'
+fi

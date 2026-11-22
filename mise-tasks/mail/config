@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+#MISE description="Show active skogmail Worker configuration and stats via /api/config"
+#MISE quiet=true
+#USAGE flag "--json" help="Output raw JSON"
+set -euo pipefail
+source "${MISE_CONFIG_ROOT}/lib/cf.sh"
+
+res=$(api_call GET "/api/config")
+if [ "${usage_json:-false}" = "true" ]; then
+  printf '%s\n' "$res" | jq .
+  exit 0
+fi
+
+printf '%s\n' "$res" | jq -r '
+  [
+    ["SERVICE", "\(.service) \(.version)"],
+    ["DOMAINS", (.domains | join(", "))],
+    ["DESTINATION_SET", (.destination | tostring)],
+    ["OUTBOUND", .outbound],
+    ["FORWARD_MODE", .forward_mode],
+    ["AUTO_CREATE", (.auto_create | tostring)],
+    ["ACCESS_MODE", .access_mode],
+    ["IDENTITY", (.auth.email // "-")],
+    ["ALIASES", "\(.stats.enabled)/\(.stats.aliases) enabled"],
+    ["COUNTS", "forwarded=\(.stats.forwarded) blocked=\(.stats.blocked) replied=\(.stats.replied)"]
+  ] | .[] | @tsv
+' | column -t -s $'\t'

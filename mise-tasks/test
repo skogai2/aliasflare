@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Run Node test suite"
+set -euo pipefail
+cd "${MISE_CONFIG_ROOT}"
+exec npm test

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+#MISE description="List email aliases via /api/aliases"
+#MISE quiet=true
+#USAGE flag "--query <q>" help="Filter aliases by address or note"
+#USAGE flag "--limit <n>" default="200" help="Maximum rows to return"
+#USAGE flag "--json" help="Output raw JSON"
+set -euo pipefail
+source "${MISE_CONFIG_ROOT}/lib/cf.sh"
+
+q_enc=$(jq -rn --arg q "${usage_query:-}" '$q|@uri')
+limit="${usage_limit:-200}"
+res=$(api_call GET "/api/aliases?q=${q_enc}&limit=${limit}")
+aliases=$(printf '%s\n' "$res" | jq -c '.aliases // []')
+
+emit_json_or_table "${usage_json:-false}" "$aliases" \
+  '.[] | [(.id|tostring), .address, (.enabled|tostring), (.forwarded|tostring), (.blocked|tostring), (.replied|tostring), (.note // ""), (.last_at // "-")] | @tsv' \
+  $'ID\tADDRESS\tENABLED\tFWD\tBLK\tREP\tNOTE\tLAST_AT'

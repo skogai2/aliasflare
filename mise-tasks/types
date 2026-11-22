@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+#MISE description="Generate Worker binding runtime types via cf workers types"
+set -euo pipefail
+cd "${MISE_CONFIG_ROOT}"
+exec cf workers types

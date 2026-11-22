@@ -1,4 +1,11 @@
 node_modules/
+dist/
+.cloudflare/
+.mise/
 .wrangler/
 .dev.vars
 .env
+.env.*
+!.dev.vars.example
+worker-configuration.d.ts
+*.tsbuildinfo

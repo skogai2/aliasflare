@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+#MISE description="Show Email Routing status, catch-all, rule count, and missing DNS issues per zone"
+#MISE quiet=true
+#USAGE arg "[zone]" help="Zone domain name or ID (omit to inspect all zones)"
+#USAGE flag "--json" help="Output raw JSON"
+set -euo pipefail
+source "${MISE_CONFIG_ROOT}/lib/cf.sh"
+
+if [ -n "${usage_zone:-}" ]; then
+  zone_list=$(jq -cn --arg z "$usage_zone" '[$z]')
+else
+  zone_list=$(cf_all 100 zones list --account-id "$CLOUDFLARE_ACCOUNT_ID" | jq -c '[.[].name]')
+fi
+
+out=$(
+  printf '%s\n' "$zone_list" | jq -r '.[]' | while IFS= read -r z; do
+    s=$(cf_json email-routing settings get -z "$z")
+    enabled=$(printf '%s\n' "$s" | jq -r '.enabled // false')
+    catch_all='null'
+    rules_count=0
+    if [ "$enabled" = "true" ]; then
+      catch_all=$(cf_json email-routing rules catch-all get -z "$z" 2>/dev/null || printf 'null')
+      rules_count=$(cf_all 100 email-routing rules list-account -z "$z" 2>/dev/null | jq 'length')
+    fi
+    printf '%s\n' "$s" | jq -c --arg z "$z" --argjson ca "$catch_all" --argjson rc "$rules_count" '{
+      zone: ($z),
+      zone_name: (.name // $z),
+      enabled: (.enabled // false),
+      status: (.status // "unknown"),
+      support_subaddress: (.support_subaddress // false),
+      catch_all: (if $ca == null then null else {
+        enabled: ($ca.enabled // false),
+        action: (($ca.actions // []) | map("\(.type)\(if .value then ":" + (.value|join(",")) else "" end)") | join(",")),
+        name: ($ca.name // "")
+      } end),
+      rules_count: $rc,
+      errors: [(.errors // [])[] | {code, missing: (.missing // null)}]
+    }'
+  done | jq -s '.'
+)
+
+emit_json_or_table "${usage_json:-false}" "$out" \
+  '.[] | [
+    .zone_name,
+    (.enabled|tostring),
+    .status,
+    (if .catch_all == null then "-" elif .catch_all.enabled then .catch_all.action else "disabled(\(.catch_all.action))" end),
+    (.rules_count|tostring),
+    (if (.errors | length) == 0 then "ok" else ([.errors[] | "\(.missing.type // .code):\(.missing.content // "")"] | join(", ")) end)
+  ] | @tsv' \
+  $'ZONE\tENABLED\tSTATUS\tCATCH_ALL\tRULES\tISSUES'

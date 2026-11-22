@@ -1,171 +1,148 @@
-# aliasflare
+# skogmail
 
-**Don't want to hand your real email to every website, and don't want to pay for an alias service?** aliasflare is a self-hosted alias mailbox that runs on your own Cloudflare account's free tier.
+Headless Cloudflare Email Routing alias, verification code, reverse-reply, and MCP platform built with TypeScript, `cf`, `wrangler`, `mise`, and `usage`.
 
-Unlike SimpleLogin or addy.io, aliases are unlimited, you keep your own domain for free, and nothing lives on someone else's server. A different address for every website, all landing in your real inbox. Turn any of them off in one click when the spam starts. Reply as the alias, so your real address never leaks. Verification codes are pulled into the subject line, tracking pixels are stripped, and AI agents can create aliases and read codes through MCP.
+## Overview
 
-[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/charleswei118/aliasflare)
+`skogmail` runs as a single Cloudflare Worker backed by D1 and Email Routing:
 
-[中文说明](README.zh-CN.md)
+- **Inbound email (`email` handler):** Catch-all routing receives mail for any address on configured `DOMAIN` zones, auto-creates aliases (unless `AUTO_CREATE=false`), blocks disabled aliases, strips tracking pixels (`BLOCK_TRACKERS=true`), extracts 4–8 digit verification/OTP codes (`CODE_IN_SUBJECT=true`), tags forwarded mail with an informational banner (`BANNER=true`), and sets `Reply-To: reply+<token>@<domain>` for anonymous replies.
+- **Reverse-alias replies:** Replies from `DESTINATION` to `reply+<token>@<domain>` verify SPF/DKIM/DMARC, scrub the real `DESTINATION` address from text/HTML, clean `[code]` prefixes from subjects, and send back out as the alias via Resend (`RESEND_API_KEY`) or Cloudflare Email Sending (`EMAIL`).
+- **Headless HTTP API (`/api/*`) & MCP (`/mcp`):** Authenticated JSON REST API and Streamable HTTP JSON-RPC 2.0 MCP server (`2025-06-18`) for managing aliases, reading recent messages, fetching verification codes, and sending outbound alias mail.
+- **Cloudflare operations (`mise-tasks/`):** Standalone `cf` + `wrangler` + `jq` automation for Email Routing DNS, rules, catch-alls, destination addresses, Cloudflare Access setup, D1 migrations/queries, secrets, builds, deploys, log tailing, and headless CLI mail control.
 
-## Why
-
-| | SimpleLogin free | addy.io free | **aliasflare** |
-|---|---|---|---|
-| Aliases | 10 | unlimited on username, 10 shared | **unlimited** |
-| Your own domain | paid | paid | **yes** |
-| Bandwidth | unlimited | 10 MB / month | **unlimited inbound** |
-| Reply from alias | yes | paid | **yes** (optional: free Resend account, or Workers Paid) |
-| Your data | their servers | their servers | **your Cloudflare account** |
-| Cost | $0, then $36/yr | $0, then $12–36/yr | **$0** |
-
-## Features
-
-- **Unlimited aliases** on one or more of your domains. Create them in the dashboard, or just make one up when signing up — `anything@yourdomain.com` is created on first mail (turn off with `AUTO_CREATE=false`).
-- **One-click disable.** A disabled alias rejects mail as if it never existed.
-- **Sender hidden, reply as alias.** Each message arrives `From: "Shop (news at shop.com)" <shop.k3f9@yourdomain.com>` with a private `Reply-To`. Hit reply in Gmail and the answer goes out from the alias; your real address is scrubbed from the body too.
-- **Send new mail from any alias** (dashboard, API or MCP).
-- **Verification codes** detected in Chinese, English, Japanese, Korean and more, and put into the subject: `[482913] Your login code`.
-- **Tracking pixels removed** (1×1 images, hidden images, known trackers).
-- **MCP server** at `/mcp`: `create_alias`, `get_latest_code`, `list_aliases`, `set_alias_enabled`, `recent_messages`, `send_from_alias`. Let your agent sign up for things without your inbox.
-- **Never loses mail.** If rewriting fails for any reason the original is forwarded as-is.
-- **Small and auditable.** ~1,000 lines of plain JavaScript, one dependency (`postal-mime`), D1 stores only metadata (no message bodies).
-
-## Deploy (about 5 minutes)
-
-You need a domain on Cloudflare.
-
-1. **Email Routing on.** Cloudflare Dashboard → your domain → **Email** → **Email Routing** → enable it (Cloudflare adds the MX records). Under **Destination addresses**, add your real inbox and click the verification link.
-2. **Click the button** above. Cloudflare copies this repo to your GitHub, creates the D1 database and asks for:
-   - `DOMAIN` — e.g. `example.com` (comma-separate several)
-   - `DESTINATION` — your verified real inbox
-   - `ADMIN_TOKEN` — a long random password (`openssl rand -hex 24`)
-   - `RESEND_API_KEY` — optional, see below; `none` to skip
-3. **Route mail to the Worker.** Email Routing → **Routing rules** → **Catch-all address** → action **Send to a Worker** → `aliasflare` → enable.
-
-Open your Worker's URL, log in with `ADMIN_TOKEN`, and create your first alias.
-
-### Replying for free
-
-Receiving and forwarding to your own verified inbox is free on every Cloudflare plan. Sending to *other* people (replies, new mail) needs one of:
-
-- **Resend** (recommended, free 3,000 emails/month, 100/day): sign up at [resend.com](https://resend.com), add and verify your domain, create an API key, set it as `RESEND_API_KEY`.
-- **Brevo** (free, 300 emails/day): sign up at [brevo.com](https://brevo.com), verify your sending domain (add the DNS records it gives you), create an API key, set it as `BREVO_API_KEY` (optional, no need to fill `none`). Used when `RESEND_API_KEY` isn't set.
-  Deliverability depends on your domain's reputation: a brand-new Brevo free account sending from a free subdomain (e.g. `*.dpdns.org`) may land in Outlook's junk folder or be rejected by Gmail. A domain you own and real, low-volume replies help.
-- **Cloudflare Email Sending** on Workers Paid ($5/month, 3,000 emails included): onboard your domain under Email Sending and leave `RESEND_API_KEY=none`.
-
-Without either, everything except replying and sending works.
-
-### Manual deploy
+## Quick Start
 
 ```bash
-git clone https://github.com/charleswei118/aliasflare && cd aliasflare
+mise trust
 npm install
-npx wrangler d1 create aliasflare        # wrangler can also create it on first deploy
-for s in DOMAIN DESTINATION ADMIN_TOKEN RESEND_API_KEY; do npx wrangler secret put $s; done
-npm run deploy                            # applies migrations, then deploys
+cp .dev.vars.example .dev.vars   # sets ACCESS_MODE=none for local dev
+mise run check                   # fmt, bash -n, usage lint, tsc, node --test, cf deploy --dry-run
+mise run dev                     # starts local Worker dev server via cf dev
 ```
 
-Then do step 3 above.
-
-## Settings
-
-Secrets: `DOMAIN`, `DESTINATION`, `ADMIN_TOKEN`, `RESEND_API_KEY`.
-Variables in `wrangler.toml`:
-
-| Variable | Default | What it does |
-|---|---|---|
-| `AUTO_CREATE` | `true` | Create aliases on first incoming mail |
-| `FORWARD_MODE` | `rewrite` | `forward` = plain forwarding, no sender hiding or replies |
-| `BLOCK_TRACKERS` | `true` | Strip tracking pixels |
-| `CODE_IN_SUBJECT` | `true` | Prefix the subject with a detected code |
-| `BANNER` | `true` | One-line header showing alias and real sender |
-
-## Use with AI agents (MCP)
-
-```json
-{
-  "mcpServers": {
-    "aliasflare": {
-      "url": "https://aliasflare.<you>.workers.dev/mcp",
-      "headers": { "Authorization": "Bearer <ADMIN_TOKEN>" }
-    }
-  }
-}
-```
-
-Then: *"Sign me up for the Notion newsletter with a new alias and confirm it."* The agent calls `create_alias(note="notion")`, uses the address, then `get_latest_code`.
-
-
-### Local stdio MCP (Claude Desktop, Cursor, …)
-
-If your client only speaks stdio, run the bundled bridge. It answers `tools/list` locally and forwards tool calls to your own Worker:
-
-```json
-{
-  "mcpServers": {
-    "aliasflare": {
-      "command": "npx",
-      "args": ["-y", "github:charleswei118/aliasflare"],
-      "env": { "ALIASFLARE_URL": "https://aliasflare.<you>.workers.dev", "ALIASFLARE_TOKEN": "<ADMIN_TOKEN>" }
-    }
-  }
-}
-```
-
-A `Dockerfile` for the same bridge is included.
-
-## REST API
-
-All endpoints need `Authorization: Bearer <ADMIN_TOKEN>`.
-
-| Method | Path | Body / query |
-|---|---|---|
-| GET | `/api/config` | |
-| GET | `/api/aliases` | `?q=` |
-| POST | `/api/aliases` | `{note}` or `{local, domain}` or `{address}` |
-| PATCH | `/api/aliases/:id` | `{enabled, note}` |
-| DELETE | `/api/aliases/:id` | |
-| GET | `/api/messages` | `?alias_id=&limit=` |
-| GET | `/api/code` | `?alias=&since=` (minutes) |
-| POST | `/api/send` | `{alias, to, subject, text}` |
-
-## How it works
-
-```
-stranger ──▶ shop.k3f9@you.com ──▶ Worker ──▶ you@gmail.com
-                                   From: "Shop (news at shop.com)" <shop.k3f9@you.com>
-                                   Reply-To: reply+<token>@you.com
-
-you@gmail.com ──▶ reply+<token>@you.com ──▶ Worker ──▶ stranger
-                                            From: shop.k3f9@you.com
-```
-
-Only mail from your `DESTINATION` (and not failing SPF/DMARC) may use a `reply+` address.
-
-## Limits
-
-- Cloudflare Email Routing: 25 MiB per message. The catch-all rule means the 200-rule limit does not apply.
-- Free Workers plan: 100,000 requests/day and 10 ms CPU per invocation; very large messages with many attachments may exceed CPU on the free plan and fall back to plain forwarding.
-- Cloudflare Email Sending is in beta.
-
-## Development
+In another shell (targeting local dev):
 
 ```bash
-npm test     # node:test, uses node:sqlite as a D1 stand-in
-npm run dev
+export SKOGMAIL_URL=http://127.0.0.1:8787
+mise run mail:health --deep
+mise run mail:create --note github --domain skogai.se
+mise run mail:aliases
 ```
 
-## Troubleshooting
+## Authentication (Cloudflare Access)
 
-- **Mail isn't arriving.** Check Email Routing → Routing rules: the catch-all must be set to *Send to a Worker* → `aliasflare` and enabled.
-- **Nothing is forwarded.** `DESTINATION` must be a verified address under Email Routing → Destination addresses.
-- **Replies fail or land in spam.** Check `/api/config`: `outbound` should be `resend`, `brevo` or `cloudflare`. A brand-new sending domain has little reputation; use a domain you own and keep volume low.
-- **Alias rejected.** It may be disabled, or `AUTO_CREATE=false` and the alias doesn't exist yet.
-- **Still stuck?** Open an issue with what `/health` and `/api/config` return (never paste your `ADMIN_TOKEN`).
+Production deploys default to `ACCESS_MODE=enforce` in `cloudflare.config.ts` and validate `Cf-Access-Jwt-Assertion` RS256 JWTs against `https://<ACCESS_TEAM_DOMAIN>/cdn-cgi/access/certs`:
 
-## License
+- `ACCESS_MODE=enforce` (default): requires non-empty `ACCESS_AUD` and fails closed (`500`) if misconfigured.
+- `ACCESS_MODE=none`: local development only (set in `.dev.vars.example`).
+- Only `GET /health` is unauthenticated (for shallow uptime checks); `/`, `/api/*`, and `/mcp` require a valid Access JWT when `ACCESS_MODE=enforce`.
 
-MIT
+For headless CLI or MCP requests against `https://mail.skogai.se`:
 
-Looking for an MCP gateway for Chinese public data? See [web2mcp](https://github.com/charleswei118/web2mcp).
+```bash
+export CF_ACCESS_CLIENT_ID="..."
+export CF_ACCESS_CLIENT_SECRET="..."
+# or:
+export CF_ACCESS_JWT="$(cloudflared access token -app=https://mail.skogai.se)"
+```
+
+## HTTP & MCP Endpoints
+
+| Endpoint | Method | Auth | Purpose |
+| --- | --- | --- | --- |
+| `/health` | `GET` | Public | Shallow liveness check |
+| `/` | `GET` | Access | Service metadata & auth identity JSON |
+| `/api/health` | `GET` | Access | D1 ping + config + stats |
+| `/api/config` | `GET` | Access | Active Worker configuration & stats |
+| `/api/aliases` | `GET`, `POST` | Access | List (`?q=&limit=`) or create aliases |
+| `/api/aliases/:id` | `PATCH`, `DELETE` | Access | Update (`enabled`, `note`) or delete alias |
+| `/api/messages` | `GET` | Access | List message logs (`?alias=&alias_id=&limit=`) |
+| `/api/code` | `GET` | Access | Latest OTP code (`?alias=&since=`) |
+| `/api/send` | `POST` | Access | Send email from an enabled alias |
+| `/mcp` | `POST`, `DELETE` | Access | Streamable HTTP MCP server |
+
+MCP tools exposed on `/mcp`:
+
+- `create_alias`
+- `list_aliases`
+- `set_alias_enabled`
+- `get_latest_code`
+- `recent_messages`
+- `send_from_alias`
+
+## Task Reference
+
+Every mutating task defaults to `--dry-run` (or previews the HTTP call) unless `--apply` is passed. Pass `--json` to structured tasks for machine-readable output.
+
+### Build, Test, Deploy & Logs
+
+| Task | Description |
+| --- | --- |
+| `mise run check` | Verify `mise.toml`, `cf 1.0.0-rc.2`, shell syntax, `usage lint`, `tsc --noEmit`, `node --test`, and `cf deploy --dry-run` |
+| `mise run typecheck` | Run `tsc --noEmit` |
+| `mise run test` | Run `node --test test/*.test.ts` |
+| `mise run dev` | Run local Worker dev server (`cf dev`) |
+| `mise run build` | Build Worker bundle (`cf build`) |
+| `mise run deploy` | Deploy Worker (`--dry-run` unless `--apply`) |
+| `mise run tail` | Tail live Worker logs (`wrangler tail skogmail`) |
+| `mise run types` | Generate runtime binding types (`cf workers types`) |
+
+### Database (`D1`)
+
+| Task | Description |
+| --- | --- |
+| `mise run db:status` | Show D1 database info, pending migrations, and table row counts |
+| `mise run db:migrate` | Apply `migrations/` (`--dry-run` unless `--apply`; supports `--local`) |
+| `mise run db:query "<sql>"` | Run SQL query (`--local`, `--json`) |
+
+### Secrets & Cloudflare Access
+
+| Task | Description |
+| --- | --- |
+| `mise run secrets:list` | List Worker secrets bound to `skogmail` |
+| `mise run secrets:rm <name>` | Delete Worker secret (`--dry-run` unless `--apply`) |
+| `mise run access:setup [domain]` | Create or update Access app (`mail.skogai.se`; `--policy` / `--emails`, `--dry-run` unless `--apply`) |
+
+### Email Routing
+
+| Task | Description |
+| --- | --- |
+| `mise run routing:status [zone]` | Show Email Routing status, catch-all target, rule counts, and DNS issues |
+| `mise run routing:dns <zone>` | Check required MX/SPF/DKIM records (`--sync` creates missing, `--apply` commits) |
+| `mise run routing:addresses` | List verified & pending Email Routing destination addresses |
+| `mise run routing:rules [zone]` | List custom Email Routing rules |
+| `mise run routing:catchall <zone> <action> [value]` | Update catch-all rule (`worker`, `forward`, `drop`; `--dry-run` unless `--apply`) |
+| `mise run routing:rule-add <zone> <address> <action> [value]` | Add literal rule (`--dry-run` unless `--apply`) |
+| `mise run routing:rule-rm <zone> <id_or_address>` | Remove literal rule (`--dry-run` unless `--apply`) |
+
+### Headless Mail CLI
+
+| Task | Description |
+| --- | --- |
+| `mise run mail:health [--deep]` | Check `/health` or `/api/health` |
+| `mise run mail:config` | Inspect `/api/config` |
+| `mise run mail:aliases` | List aliases (`--query`, `--limit`) |
+| `mise run mail:create` | Create alias (`--note`, `--local`, `--domain`, `--address`) |
+| `mise run mail:toggle <id_or_address> <on\|off>` | Enable or disable an alias |
+| `mise run mail:rm <id_or_address>` | Delete alias (`--dry-run` unless `--apply`) |
+| `mise run mail:messages` | List recent messages (`--alias`, `--limit`) |
+| `mise run mail:code` | Get latest OTP code (`--alias`, `--since`) |
+| `mise run mail:send` | Send mail from an alias (`--alias`, `--to`, `--subject`, `--text`, `--apply`) |
+
+## Live Cutover Sequence
+
+When promoting this rewrite live on account `ae931e241550e8326149eeda10ada60d`:
+
+1. Create the Access application and capture its `aud`:
+   `mise run access:setup mail.skogai.se --policy "cloudflare skogix" --apply`
+2. Set `ACCESS_AUD` in `cloudflare.config.ts` to the returned `aud`.
+3. Deploy the Worker:
+   `mise run deploy --apply`
+4. Sync missing MX/SPF Email Routing DNS records on `skogai.se` (if ready to route `skogai.se`):
+   `mise run routing:dns skogai.se --sync --apply`
+5. Point Email Routing catch-alls from `aliasflare` to `skogmail`:
+   `mise run routing:catchall skogsund.se worker skogmail --apply`
+   `mise run routing:catchall skogai.se worker skogmail --apply`
+6. Remove the legacy shared secret after verifying Access auth:
+   `mise run secrets:rm ADMIN_TOKEN --apply`

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+#MISE description="List Email Routing rules for one zone or across the whole account"
+#MISE quiet=true
+#USAGE arg "[zone]" help="Zone domain name or ID (omit for all zones)"
+#USAGE flag "--json" help="Output raw JSON"
+set -euo pipefail
+source "${MISE_CONFIG_ROOT}/lib/cf.sh"
+
+args=(email-routing rules list-account)
+[ -z "${usage_zone:-}" ] || args+=(-z "$usage_zone")
+
+rules=$(cf_all 100 "${args[@]}")
+emit_json_or_table "${usage_json:-false}" "$rules" \
+  '.[] | [
+    (.enabled|tostring),
+    ((.priority // 0)|tostring),
+    ((.matchers // []) | map(if .value then "\(.field // .type)=\(.value)" else .type end) | join(",")),
+    ((.actions // []) | map("\(.type)\(if .value then ":" + (.value|join(",")) else "" end)") | join(",")),
+    (.name // ""),
+    .id
+  ] | @tsv' \
+  $'ENABLED\tPRIO\tMATCHER\tACTION\tNAME\tID'

@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+#MISE description="Show D1 database metadata, unapplied migrations, and core table counts"
+#MISE quiet=true
+#USAGE flag "--json" help="Output raw JSON"
+set -euo pipefail
+source "${MISE_CONFIG_ROOT}/lib/cf.sh"
+
+info=$(cf_json d1 get "$SKOGMAIL_D1_ID")
+pending=$(cf_json d1 migrations list "$SKOGMAIL_D1_ID" --dir "${MISE_CONFIG_ROOT}/migrations" | cf_norm_array)
+counts=$(cf_json d1 query "$SKOGMAIL_D1_ID" --sql "SELECT (SELECT COUNT(*) FROM aliases) AS aliases, (SELECT COUNT(*) FROM contacts) AS contacts, (SELECT COUNT(*) FROM messages) AS messages" | jq -c '.[0].results[0] // {}')
+
+payload=$(jq -cn \
+  --argjson info "$info" \
+  --argjson pending "$pending" \
+  --argjson counts "$counts" '
+  {
+    uuid: $info.uuid,
+    name: $info.name,
+    region: ($info.running_in_region // "-"),
+    num_tables: ($info.num_tables // 0),
+    file_size: ($info.file_size // 0),
+    pending_migrations: $pending,
+    counts: $counts
+  }
+')
+
+if [ "${usage_json:-false}" = "true" ]; then
+  printf '%s\n' "$payload" | jq .
+  exit 0
+fi
+
+printf '%s\n' "$payload" | jq -r '
+  [
+    ["DATABASE", .name],
+    ["UUID", .uuid],
+    ["REGION", .region],
+    ["TABLES", (.num_tables | tostring)],
+    ["FILE_SIZE", (.file_size | tostring)],
+    ["PENDING_MIGRATIONS", ((.pending_migrations | length) | tostring)],
+    ["ALIASES", ((.counts.aliases // 0) | tostring)],
+    ["CONTACTS", ((.counts.contacts // 0) | tostring)],
+    ["MESSAGES", ((.counts.messages // 0) | tostring)]
+  ] | .[] | @tsv
+' | column -t -s $'\t'

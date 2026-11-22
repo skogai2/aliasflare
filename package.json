@@ -1,57 +1,34 @@
 {
-  "name": "aliasflare",
-  "version": "0.2.0",
-  "description": "Self-hosted email aliases (SimpleLogin / addy.io style) on Cloudflare Workers. Deploy-to-Cloudflare button plus two Email Routing settings, free tier, reply from alias, verification-code extraction, MCP for AI agents.",
-  "type": "module",
+  "name": "skogmail",
+  "version": "0.1.0",
   "private": true,
-  "license": "MIT",
-  "main": "src/index.js",
-  "bin": {
-    "aliasflare-mcp": "bin/aliasflare-mcp.js"
+  "description": "Headless Cloudflare Email Routing alias, verification code, and MCP platform",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
   },
   "scripts": {
-    "test": "node --test test/*.test.js",
-    "dev": "wrangler dev",
-    "db:migrate": "wrangler d1 migrations apply DB --remote",
-    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy"
+    "dev": "cf dev",
+    "build": "cf build",
+    "deploy:dry": "cf deploy --dry-run",
+    "deploy": "cf deploy",
+    "types": "cf workers types",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts"
   },
   "dependencies": {
-    "postal-mime": "^4.2.0"
+    "postal-mime": "^4.2.1"
   },
   "devDependencies": {
-    "wrangler": "^4.40.0"
-  },
-  "engines": {
-    "node": ">=22"
-  },
-  "keywords": [
-    "email-alias",
-    "cloudflare-workers",
-    "email-routing",
-    "simplelogin",
-    "addy",
-    "privacy",
-    "mcp",
-    "self-hosted"
-  ],
-  "cloudflare": {
-    "bindings": {
-      "DOMAIN": {
-        "description": "Your domain on Cloudflare that receives alias mail, e.g. `example.com`. Several domains: comma-separated, the first is the default."
-      },
-      "DESTINATION": {
-        "description": "Your real inbox. It must be a **verified destination address** in Email Routing (Dashboard → Email → Email Routing → Destination addresses)."
-      },
-      "ADMIN_TOKEN": {
-        "description": "Password for the web dashboard, API and MCP. Generate one with `openssl rand -hex 24`."
-      },
-      "RESEND_API_KEY": {
-        "description": "Optional, for replying/sending from aliases on the free plan. Get a free key at [resend.com](https://resend.com) (3,000 emails/month). Enter `none` to skip."
-      }
-    }
+    "@cloudflare/vite-plugin": "2.0.0-rc.3",
+    "@cloudflare/workers-types": "^5.20261121.1",
+    "@types/node": "^26.6.6",
+    "cf": "1.0.0-rc.2",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.8"
   },
   "allowScripts": {
-    "esbuild@0.28.2": true,
-    "workerd@1.20261023.1": true
+    "workerd@1.20261117.1": true,
+    "workerd@1.20261119.1": true
   }
 }

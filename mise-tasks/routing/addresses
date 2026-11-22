@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+#MISE description="List verified and pending Email Routing destination addresses"
+#MISE quiet=true
+#USAGE flag "--json" help="Output raw JSON"
+set -euo pipefail
+source "${MISE_CONFIG_ROOT}/lib/cf.sh"
+
+addrs=$(cf_all 100 email-routing addresses list)
+emit_json_or_table "${usage_json:-false}" "$addrs" \
+  '.[] | [.email, .status, (.verified // "-"), .id] | @tsv' \
+  $'EMAIL\tSTATUS\tVERIFIED\tID'

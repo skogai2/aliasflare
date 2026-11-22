@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+#MISE description="Create or update the Cloudflare Access app for skogmail (dry-run unless --apply)"
+#MISE quiet=true
+#USAGE arg "[domain]" default="mail.skogai.se" help="Application hostname (defaults to mail.skogai.se)"
+#USAGE flag "--name <name>" default="skogmail" help="Display name"
+#USAGE flag "--policy <csv>" help="Comma-separated reusable policy names or IDs"
+#USAGE flag "--emails <csv>" help="Comma-separated emails for an inline allow-list policy"
+#USAGE flag "--session <dur>" default="24h" help="Session duration"
+#USAGE flag "--apply" help="Apply change live (default is dry-run)"
+#USAGE flag "--json" help="Output raw JSON"
+set -euo pipefail
+source "${MISE_CONFIG_ROOT}/lib/cf.sh"
+
+apply="${usage_apply:-false}"
+domain="${usage_domain:-$SKOGMAIL_DOMAIN}"
+app_name="${usage_name:-skogmail}"
+built=$(build_policies_json "${usage_policy:-}" "${usage_emails:-}")
+labels=$(printf '%s\n' "$built" | jq -r '[.[]._label] | join(" | ")')
+clean_policies=$(printf '%s\n' "$built" | jq -c 'map(del(._label))')
+
+existing=$(resolve_access_app "$domain")
+if [ "$existing" = "null" ]; then
+  body=$(jq -cn \
+    --arg name "$app_name" \
+    --arg domain "$domain" \
+    --arg session "${usage_session:-24h}" \
+    --argjson policies "$clean_policies" '
+    {name: $name, domain: $domain, type: "self_hosted", session_duration: $session, policies: $policies}
+  ')
+  if [ "${usage_json:-false}" != "true" ]; then
+    printf '[access] %s self_hosted app "%s" for %s with: %s\n' \
+      "$([ "$apply" = "true" ] && echo "creating" || echo "would create")" \
+      "$app_name" "$domain" "$labels"
+  fi
+  res=$(cf_write "$apply" zero-trust access applications create --body "$body")
+else
+  app_id=$(printf '%s\n' "$existing" | jq -r '.id')
+  app=$(cf_json zero-trust access applications get "$app_id")
+  if [ "${usage_json:-false}" != "true" ]; then
+    printf '[access] %s existing app "%s" (%s) policies -> %s\n' \
+      "$([ "$apply" = "true" ] && echo "updating" || echo "would update")" \
+      "$app_name" "$domain" "$labels"
+  fi
+  body=$(printf '%s\n' "$app" | jq -c \
+    --arg name "$app_name" \
+    --arg session "${usage_session:-24h}" \
+    --argjson policies "$clean_policies" '
+    del(.id, .uid, .aud, .created_at, .updated_at)
+    | .name = $name
+    | .session_duration = $session
+    | .policies = $policies
+  ')
+  res=$(cf_write "$apply" zero-trust access applications update "$app_id" --body "$body")
+fi
+
+if [ "${usage_json:-false}" = "true" ]; then
+  printf '%s\n' "$res" | jq .
+else
+  aud=$(printf '%s\n' "$res" | jq -r '.aud // empty' 2>/dev/null || true)
+  if [ -n "$aud" ]; then
+    printf '[access] AUD=%s (set ACCESS_AUD in cloudflare.config.ts and redeploy)\n' "$aud"
+  elif [ "$apply" != "true" ]; then
+    printf '[access] Next after --apply: copy returned .aud into cloudflare.config.ts ACCESS_AUD\n'
+  fi
+  dry_run_note "$apply"
+fi

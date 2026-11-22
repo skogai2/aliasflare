@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+#MISE description="Create a new email alias via POST /api/aliases"
+#MISE quiet=true
+#USAGE flag "--note <note>" help="Purpose/site note (also sets readable prefix when local omitted)"
+#USAGE flag "--local <local>" help="Exact local part before @"
+#USAGE flag "--domain <domain>" help="Target domain (defaults to first configured domain)"
+#USAGE flag "--address <address>" help="Full alias email address"
+#USAGE flag "--json" help="Output raw JSON"
+set -euo pipefail
+source "${MISE_CONFIG_ROOT}/lib/cf.sh"
+
+body=$(jq -cn \
+  --arg note "${usage_note:-}" \
+  --arg local "${usage_local:-}" \
+  --arg domain "${usage_domain:-}" \
+  --arg address "${usage_address:-}" '
+  {}
+  + (if $note != "" then {note: $note} else {} end)
+  + (if $local != "" then {local: $local} else {} end)
+  + (if $domain != "" then {domain: $domain} else {} end)
+  + (if $address != "" then {address: $address} else {} end)
+')
+
+res=$(api_call POST "/api/aliases" "$body")
+if [ "${usage_json:-false}" = "true" ]; then
+  printf '%s\n' "$res" | jq .
+else
+  printf '%s\n' "$res" | jq -r '.alias | "created id=\(.id) address=\(.address) note=\(.note)"'
+fi

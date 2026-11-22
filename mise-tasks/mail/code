@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+#MISE description="Fetch the latest verification code via /api/code"
+#MISE quiet=true
+#USAGE flag "--alias <alias>" help="Filter by alias address"
+#USAGE flag "--since <minutes>" default="15" help="Lookback window in minutes"
+#USAGE flag "--json" help="Output raw JSON"
+set -euo pipefail
+source "${MISE_CONFIG_ROOT}/lib/cf.sh"
+
+since="${usage_since:-15}"
+path="/api/code?since=${since}"
+if [ -n "${usage_alias:-}" ]; then
+  a_enc=$(jq -rn --arg a "$usage_alias" '$a|@uri')
+  path="${path}&alias=${a_enc}"
+fi
+
+res=$(api_call GET "$path")
+if [ "${usage_json:-false}" = "true" ]; then
+  printf '%s\n' "$res" | jq .
+else
+  printf '%s\n' "$res" | jq -r '
+    if .code then
+      "\(.code)\talias=\(.alias // "-")\tfrom=\(.peer // "-")\tsubject=\(.subject // "")\tat=\(.created_at // "-")"
+    else
+      "(no verification code found in last window)"
+    end
+  '
+fi

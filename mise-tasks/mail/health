@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+#MISE description="Check skogmail HTTP health (/health or --deep /api/health)"
+#MISE quiet=true
+#USAGE flag "--deep" help="Call authenticated /api/health with D1 ping and stats"
+#USAGE flag "--json" help="Output raw JSON"
+set -euo pipefail
+source "${MISE_CONFIG_ROOT}/lib/cf.sh"
+
+path="/health"
+[ "${usage_deep:-false}" = "true" ] && path="/api/health"
+
+res=$(api_call GET "$path")
+if [ "${usage_json:-false}" = "true" ]; then
+  printf '%s\n' "$res" | jq .
+else
+  printf '%s\n' "$res" | jq -r '
+    if .stats then
+      "ok=\(.ok) service=\(.service) version=\(.version) outbound=\(.outbound) access=\(.access_mode) aliases=\(.stats.aliases) forwarded=\(.stats.forwarded) blocked=\(.stats.blocked)"
+    else
+      "ok=\(.ok) service=\(.service) version=\(.version)"
+    end
+  '
+fi

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+#MISE description="List recent alias message logs via /api/messages"
+#MISE quiet=true
+#USAGE flag "--alias <alias>" help="Filter by alias address or ID"
+#USAGE flag "--limit <n>" default="50" help="Maximum messages to return"
+#USAGE flag "--json" help="Output raw JSON"
+set -euo pipefail
+source "${MISE_CONFIG_ROOT}/lib/cf.sh"
+
+limit="${usage_limit:-50}"
+path="/api/messages?limit=${limit}"
+if [ -n "${usage_alias:-}" ]; then
+  a_enc=$(jq -rn --arg a "$usage_alias" '$a|@uri')
+  path="${path}&alias=${a_enc}"
+fi
+
+res=$(api_call GET "$path")
+msgs=$(printf '%s\n' "$res" | jq -c '.messages // []')
+
+emit_json_or_table "${usage_json:-false}" "$msgs" \
+  '.[] | [.created_at, .direction, (.alias // "-"), .peer, (.code // "-"), .subject] | @tsv' \
+  $'TIME\tDIR\tALIAS\tPEER\tCODE\tSUBJECT'

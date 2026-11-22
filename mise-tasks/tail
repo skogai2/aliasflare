@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+#MISE description="Stream live Worker logs via wrangler tail"
+#USAGE flag "--status <status>" help="Filter by status (ok, error, canceled)"
+#USAGE flag "--search <text>" help="Filter logs containing text"
+#USAGE flag "--format <fmt>" default="pretty" help="Output format (json or pretty)"
+set -euo pipefail
+cd "${MISE_CONFIG_ROOT}"
+source "${MISE_CONFIG_ROOT}/lib/cf.sh"
+
+args=(tail "$SKOGMAIL_WORKER" --format "${usage_format:-pretty}")
+[ -z "${usage_status:-}" ] || args+=(--status "$usage_status")
+[ -z "${usage_search:-}" ] || args+=(--search "$usage_search")
+exec wrangler "${args[@]}"

@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+#MISE description="Run a SQL query against the skogmail D1 database"
+#MISE quiet=true
+#USAGE arg "<sql>" help="SQL query to run"
+#USAGE flag "--local" help="Query local D1 simulation state"
+#USAGE flag "--json" help="Output raw JSON"
+set -euo pipefail
+source "${MISE_CONFIG_ROOT}/lib/cf.sh"
+
+args=(d1 query "$SKOGMAIL_D1_ID" --sql "$usage_sql")
+[ "${usage_local:-false}" = "true" ] && args+=(--local)
+
+raw=$(cf_json "${args[@]}")
+if [ "${usage_json:-false}" = "true" ]; then
+  printf '%s\n' "$raw" | jq '.[0].results // []'
+  exit 0
+fi
+
+rows=$(printf '%s\n' "$raw" | jq -c '.[0].results // []')
+count=$(printf '%s\n' "$rows" | jq 'length')
+if [ "$count" -eq 0 ]; then
+  printf '(empty)\n'
+  exit 0
+fi
+
+printf '%s\n' "$rows" | jq -r '
+  (.[0] | keys_unsorted) as $cols
+  | ($cols | @tsv),
+    (.[] | [.[$cols[]] | if . == null then "-" else tostring end] | @tsv)
+' | column -t -s $'\t'

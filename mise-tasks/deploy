@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+#MISE description="Build and deploy skogmail Worker via cf deploy (dry-run unless --apply)"
+#USAGE flag "--apply" help="Deploy live to Cloudflare (default is dry-run)"
+#USAGE flag "--message <msg>" help="Deployment version message"
+#USAGE flag "--tag <tag>" help="Deployment version tag"
+set -euo pipefail
+cd "${MISE_CONFIG_ROOT}"
+source "${MISE_CONFIG_ROOT}/lib/cf.sh"
+
+args=(deploy)
+[ -z "${usage_message:-}" ] || args+=(--message "$usage_message")
+[ -z "${usage_tag:-}" ] || args+=(--tag "$usage_tag")
+if [ "${usage_apply:-false}" != "true" ]; then
+  args+=(--dry-run)
+fi
+
+cf "${args[@]}"
+dry_run_note "${usage_apply:-false}"

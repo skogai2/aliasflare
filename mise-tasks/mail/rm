@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+#MISE description="Delete an alias via DELETE /api/aliases/:id (dry-run unless --apply)"
+#MISE quiet=true
+#USAGE arg "<id_or_address>" help="Numeric alias ID or full alias email address"
+#USAGE flag "--apply" help="Delete live alias (default is dry-run)"
+#USAGE flag "--json" help="Output raw JSON"
+set -euo pipefail
+source "${MISE_CONFIG_ROOT}/lib/cf.sh"
+
+apply="${usage_apply:-false}"
+id=$(resolve_alias_id "$usage_id_or_address")
+
+if [ "$apply" != "true" ]; then
+  if [ "${usage_json:-false}" = "true" ]; then
+    jq -cn --arg id "$id" --arg ref "$usage_id_or_address" '{dry_run: true, action: "DELETE", path: ("/api/aliases/" + $id), target: $ref}'
+  else
+    printf '[mail] would DELETE /api/aliases/%s (%s)\n' "$id" "$usage_id_or_address"
+    printf '(dry run; pass --apply to commit)\n'
+  fi
+  exit 0
+fi
+
+res=$(api_call DELETE "/api/aliases/${id}")
+if [ "${usage_json:-false}" = "true" ]; then
+  printf '%s\n' "$res" | jq .
+else
+  printf '[mail] deleted alias id=%s (%s)\n' "$id" "$usage_id_or_address"
+fi

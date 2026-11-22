@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+#MISE description="Enable or disable an alias via PATCH /api/aliases/:id"
+#MISE quiet=true
+#USAGE arg "<id_or_address>" help="Numeric alias ID or full alias email address"
+#USAGE arg "<state>" help="Target state" {
+#USAGE   choices "on" "off"
+#USAGE }
+#USAGE flag "--json" help="Output raw JSON"
+set -euo pipefail
+source "${MISE_CONFIG_ROOT}/lib/cf.sh"
+
+id=$(resolve_alias_id "$usage_id_or_address")
+enabled=true
+[ "$usage_state" = "off" ] && enabled=false
+body=$(jq -cn --argjson enabled "$enabled" '{enabled: $enabled}')
+
+res=$(api_call PATCH "/api/aliases/${id}" "$body")
+if [ "${usage_json:-false}" = "true" ]; then
+  printf '%s\n' "$res" | jq .
+else
+  printf '%s\n' "$res" | jq -r '.alias | "alias \(.address) (id=\(.id)) enabled=\(.enabled)"'
+fi

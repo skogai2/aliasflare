@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+#MISE description="Run local Worker development server via cf dev"
+#USAGE flag "--port <port>" help="Port to listen on"
+set -euo pipefail
+cd "${MISE_CONFIG_ROOT}"
+if [ -n "${usage_port:-}" ]; then
+  exec cf dev -- --port "$usage_port"
+fi
+exec cf dev

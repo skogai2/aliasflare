@@ -1,8 +1,13 @@
-# Your domain on Cloudflare (comma-separated for several; the first is the default)
-DOMAIN=example.com
-# Your real inbox; must be a verified destination address in Email Routing
-DESTINATION=you@gmail.com
-# Dashboard / API / MCP password (openssl rand -hex 24)
-ADMIN_TOKEN=change-me-to-a-long-random-string
-# Optional: free Resend key (resend.com) to reply/send from aliases. Use "none" to skip.
+# Copy to .dev.vars for local `mise run dev`.
+# Comma-separated domains handled by this Worker (first is the default for generated aliases).
+DOMAIN=skogai.se,skogsund.se
+# Verified Cloudflare Email Routing destination address.
+DESTINATION=skogix@gmail.com
+# Optional Resend API key for outbound replies/sends when Send Email binding is limited, or "none".
 RESEND_API_KEY=none
+
+# Local development bypasses Cloudflare Access JWT verification.
+# In production (`cloudflare.config.ts`), ACCESS_MODE=enforce requires a non-empty ACCESS_AUD.
+ACCESS_MODE=none
+ACCESS_TEAM_DOMAIN=skogai.cloudflareaccess.com
+ACCESS_AUD=

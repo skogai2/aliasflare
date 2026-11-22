@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+#MISE description="Inspect Email Routing required DNS records and optionally sync missing ones (dry-run unless --apply)"
+#MISE quiet=true
+#USAGE arg "<zone>" help="Zone domain name or ID"
+#USAGE flag "--sync" help="Create missing Email Routing DNS records (dry-run unless --apply)"
+#USAGE flag "--apply" help="Apply --sync changes live (default is dry-run)"
+#USAGE flag "--json" help="Output raw JSON"
+set -euo pipefail
+source "${MISE_CONFIG_ROOT}/lib/cf.sh"
+
+apply="${usage_apply:-false}"
+sync="${usage_sync:-false}"
+required=$(cf_json email-routing dns get -z "$usage_zone" | cf_norm_array)
+current=$(cf_all 500 dns records list -z "$usage_zone")
+
+report=$(jq -cn --arg zone "$usage_zone" --argjson req "$required" --argjson cur "$current" '
+  def norm: ascii_downcase | gsub("\" \""; "") | sub("^\""; "") | sub("\"$"; "") | sub("\\.$"; "");
+  def match_rec($r):
+    [$cur[] | select(
+      .type == $r.type
+      and ((.name | norm) == ($r.name | norm))
+      and ((.content | norm) == ($r.content | norm))
+    )] | length > 0;
+  {
+    zone: $zone,
+    records: [$req[] | . + {
+      status: (if match_rec(.) then "present" else "missing" end)
+    }]
+  }
+')
+
+if [ "$sync" != "true" ]; then
+  if [ "${usage_json:-false}" = "true" ]; then
+    printf '%s\n' "$report" | jq .
+    exit 0
+  fi
+  emit_json_or_table "false" "$(printf '%s\n' "$report" | jq -c '.records')" \
+    '.[] | [.status, .type, .name, ((.priority // "-")|tostring), .content] | @tsv' \
+    $'STATUS\tTYPE\tNAME\tPRIO\tCONTENT'
+  exit 0
+fi
+
+missing=$(printf '%s\n' "$report" | jq -c '[.records[] | select(.status == "missing")]')
+missing_count=$(printf '%s\n' "$missing" | jq 'length')
+if [ "$missing_count" -eq 0 ]; then
+  if [ "${usage_json:-false}" = "true" ]; then
+    jq -cn --arg zone "$usage_zone" '{zone: $zone, synced: []}'
+  else
+    printf '[routing-dns] all required records are already present for %s\n' "$usage_zone"
+  fi
+  exit 0
+fi
+
+results='[]'
+while IFS= read -r rec; do
+  body=$(printf '%s\n' "$rec" | jq -c '{
+    type,
+    name,
+    content: (.content | sub("\\.$"; "")),
+    ttl: (.ttl // 1)
+  } + (if .priority != null then {priority} else {} end)')
+  if [ "${usage_json:-false}" != "true" ]; then
+    desc=$(printf '%s\n' "$rec" | jq -r '"\(.type) \(.name) -> \(.content)\(if .priority != null then " (prio \(.priority))" else "" end)"')
+    printf '[routing-dns] %s %s in %s\n' "$([ "$apply" = "true" ] && echo "creating" || echo "would create")" "$desc" "$usage_zone"
+  fi
+  res=$(cf_write "$apply" dns records create -z "$usage_zone" --body "$body")
+  results=$(printf '%s\n' "$results" | jq -c --argjson r "$res" '. + [$r]')
+done < <(printf '%s\n' "$missing" | jq -c '.[]')
+
+if [ "${usage_json:-false}" = "true" ]; then
+  jq -cn --arg zone "$usage_zone" --argjson synced "$results" '{zone: $zone, synced: $synced}'
+else
+  dry_run_note "$apply"
+fi

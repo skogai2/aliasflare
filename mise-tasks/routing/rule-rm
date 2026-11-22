@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+#MISE description="Delete an Email Routing rule by ID or matching address (dry-run unless --apply)"
+#MISE quiet=true
+#USAGE arg "<zone>" help="Zone domain name or ID"
+#USAGE arg "<id_or_address>" help="Rule ID or literal matcher address"
+#USAGE flag "--apply" help="Apply change live (default is dry-run)"
+#USAGE flag "--json" help="Output raw JSON"
+set -euo pipefail
+source "${MISE_CONFIG_ROOT}/lib/cf.sh"
+
+apply="${usage_apply:-false}"
+rules=$(cf_all 100 email-routing rules list-account -z "$usage_zone")
+matches=$(printf '%s\n' "$rules" | jq -c --arg q "$usage_id_or_address" '
+  [.[] | select(.id == $q or any(.matchers[]?; .type == "literal" and .value == $q))]
+')
+count=$(printf '%s\n' "$matches" | jq 'length')
+if [ "$count" -eq 0 ]; then
+  printf 'Error: No routing rule matching "%s" in zone %s\n' "$usage_id_or_address" "$usage_zone" >&2
+  exit 1
+fi
+if [ "$count" -gt 1 ]; then
+  printf 'Error: Multiple rules match "%s" in %s; pass exact rule ID:\n' "$usage_id_or_address" "$usage_zone" >&2
+  printf '%s\n' "$matches" | jq -r '.[] | "  \(.id)\t\(.name // "")"' >&2
+  exit 1
+fi
+
+rule=$(printf '%s\n' "$matches" | jq -c '.[0]')
+rule_id=$(printf '%s\n' "$rule" | jq -r '.id')
+
+res=$(cf_delete "$apply" email-routing rules delete "$rule_id" -z "$usage_zone")
+if [ "${usage_json:-false}" = "true" ]; then
+  printf '%s\n' "$res" | jq .
+else
+  printf '[routing] %s rule %s in %s\n' "$([ "$apply" = "true" ] && echo "deleted" || echo "would delete")" "$rule_id" "$usage_zone"
+  dry_run_note "$apply"
+fi

@@ -1,0 +1,13 @@
+[tools]
+# Pin npm:cf 1.0.0-rc.2 explicitly so user-global cloudflare-cf (0.15.0) cannot shadow it.
+"npm:cf" = "1.0.0-rc.2"
+wrangler = { version = "latest", allow_builds = [
+  "esbuild",
+  "sharp",
+  "workerd",
+] }
+jq = "latest"
+
+[env]
+# The OAuth login reaches six accounts; pin every cf and wrangler call to this repo's account.
+CLOUDFLARE_ACCOUNT_ID = "ae931e241550e8326149eeda10ada60d"

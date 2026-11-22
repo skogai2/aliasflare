@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+#MISE description="Update a zone's Email Routing catch-all rule (dry-run unless --apply)"
+#MISE quiet=true
+#USAGE arg "<zone>" help="Zone domain name or ID"
+#USAGE arg "<action>" help="Catch-all action" {
+#USAGE   choices "worker" "forward" "drop"
+#USAGE }
+#USAGE arg "[value]" help="Worker name (for worker) or verified destination email (for forward)"
+#USAGE flag "--disable" help="Set catch-all enabled=false"
+#USAGE flag "--name <name>" help="Rule name"
+#USAGE flag "--apply" help="Apply change live (default is dry-run)"
+#USAGE flag "--json" help="Output raw JSON"
+set -euo pipefail
+source "${MISE_CONFIG_ROOT}/lib/cf.sh"
+
+apply="${usage_apply:-false}"
+val="${usage_value:-}"
+if [ "$usage_action" = "drop" ]; then
+  if [ -n "$val" ]; then
+    printf 'Error: action "drop" does not take a value (got "%s")\n' "$val" >&2
+    exit 1
+  fi
+elif [ -z "$val" ]; then
+  printf 'Error: action "%s" requires <value>\n' "$usage_action" >&2
+  exit 1
+fi
+
+enabled=true
+[ "${usage_disable:-false}" = "true" ] && enabled=false
+
+body=$(jq -cn \
+  --arg action "$usage_action" \
+  --arg val "$val" \
+  --arg name "${usage_name:-}" \
+  --argjson enabled "$enabled" '
+  {
+    matchers: [{type: "all"}],
+    actions: [if $action == "drop" then {type: "drop"} else {type: $action, value: [$val]} end],
+    enabled: $enabled
+  }
+  + (if $name != "" then {name: $name} else {} end)
+')
+
+res=$(cf_write "$apply" email-routing rules catch-all update -z "$usage_zone" --body "$body")
+if [ "${usage_json:-false}" = "true" ]; then
+  printf '%s\n' "$res" | jq .
+else
+  printf '[routing] %s catch-all on %s -> %s%s (enabled=%s)\n' \
+    "$([ "$apply" = "true" ] && echo "updated" || echo "would update")" \
+    "$usage_zone" "$usage_action" "${val:+:$val}" "$enabled"
+  dry_run_note "$apply"
+fi
