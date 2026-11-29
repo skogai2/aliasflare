@@ -26,7 +26,7 @@ export default defineConfig({
       CODE_IN_SUBJECT: bindings.text("true"),
       BANNER: bindings.text("true"),
       ACCESS_TEAM_DOMAIN: bindings.text("skogai.cloudflareaccess.com"),
-      ACCESS_AUD: bindings.text(""),
+      ACCESS_AUD: bindings.text("0b27a4c3e0ebd089ff9aac2b168b74a628d5f41e0307ecbbf7ff93fa5fc6f05f"),
       ACCESS_MODE: bindings.text("enforce"),
     },
   },
