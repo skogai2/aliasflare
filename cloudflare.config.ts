@@ -10,6 +10,9 @@ export default defineConfig({
     domains: ["mail.skogai.se"],
     observability: {
       enabled: true,
+      issues: {
+        enabled: true,
+      },
     },
     env: {
       DB: bindings.d1({
