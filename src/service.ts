@@ -88,9 +88,8 @@ export interface SendFromAliasInput {
 
 export async function sendFromAlias(
   store: Store,
-  env: Pick<Env, "EMAIL" | "RESEND_API_KEY">,
+  env: Pick<Env, "EMAIL">,
   input: SendFromAliasInput,
-  fetchImpl: typeof fetch = fetch,
 ): Promise<{ ok: true; via: string; id: string | null; reverse: string }> {
   const alias = await findAlias(store, input.alias);
   if (!alias.enabled) throw new HttpError(400, "alias is disabled");
@@ -101,7 +100,7 @@ export async function sendFromAlias(
   if (outboundMode(env) === "none") {
     throw new HttpError(
       400,
-      "No outbound transport: set RESEND_API_KEY or enable Cloudflare Email Sending",
+      "No outbound transport: enable Cloudflare Email Sending (EMAIL binding)",
     );
   }
   if (!input.subject || !(input.text || input.html)) {
@@ -111,17 +110,13 @@ export async function sendFromAlias(
   const recipient = `${rcpt.local}@${rcpt.domain}`;
   const contact = await store.contactFor(alias.id, recipient);
   try {
-    const result = await sendExternal(
-      env,
-      {
-        to: recipient,
-        from: alias.address,
-        subject: input.subject,
-        text: input.text,
-        html: input.html,
-      },
-      fetchImpl,
-    );
+    const result = await sendExternal(env, {
+      to: recipient,
+      from: alias.address,
+      subject: input.subject,
+      text: input.text,
+      html: input.html,
+    });
     await store.bump(alias.id, "replied");
     await store.log({
       alias_id: alias.id,

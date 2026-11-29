@@ -3,8 +3,6 @@
 DOMAIN=skogai.se,skogsund.se
 # Verified Cloudflare Email Routing destination address.
 DESTINATION=skogix@gmail.com
-# Optional Resend API key for outbound replies/sends when Send Email binding is limited, or "none".
-RESEND_API_KEY=none
 
 # Local development bypasses Cloudflare Access JWT verification.
 # In production (`cloudflare.config.ts`), ACCESS_MODE=enforce requires a non-empty ACCESS_AUD.

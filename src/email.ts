@@ -30,10 +30,7 @@ const ALIAS_HEADER = "X-Skogmail-Alias";
 export interface EmailDeps {
   store?: Store;
   sendViaBinding?: (env: Pick<Env, "EMAIL">, msg: OutboundMessage) => Promise<SendResult>;
-  sendExternal?: (
-    env: Pick<Env, "EMAIL" | "RESEND_API_KEY">,
-    msg: OutboundMessage,
-  ) => Promise<SendResult>;
+  sendExternal?: (env: Pick<Env, "EMAIL">, msg: OutboundMessage) => Promise<SendResult>;
 }
 
 export interface EmailOutcome {

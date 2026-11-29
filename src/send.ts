@@ -4,7 +4,6 @@ import type {
   OutboundMode,
   SendEmailPayload,
 } from "./types.ts";
-import { isUnset } from "./util.ts";
 
 export interface OutboundMessage {
   to: string;
@@ -20,7 +19,7 @@ export interface OutboundMessage {
 
 export interface SendResult {
   id: string | null;
-  via: "cloudflare" | "resend";
+  via: "cloudflare";
 }
 
 export interface RawAttachmentLike {
@@ -98,64 +97,11 @@ export async function sendViaBinding(
   return { id: result?.messageId || null, via: "cloudflare" };
 }
 
-export async function sendViaResend(
-  env: Pick<Env, "RESEND_API_KEY">,
-  msg: OutboundMessage,
-  fetchImpl: typeof fetch = fetch,
-): Promise<SendResult> {
-  const from = msg.fromName ? `"${msg.fromName.replace(/"/g, "")}" <${msg.from}>` : msg.from;
-  const body = {
-    from,
-    to: [msg.to],
-    subject: msg.subject || "(no subject)",
-    ...(msg.text ? { text: msg.text } : {}),
-    ...(msg.html ? { html: msg.html } : {}),
-    ...(msg.replyTo ? { reply_to: msg.replyTo } : {}),
-    ...(msg.headers ? { headers: msg.headers } : {}),
-    ...(msg.attachments?.length
-      ? {
-          attachments: msg.attachments.map((attachment) => ({
-            filename: attachment.filename,
-            content: attachment.content,
-            content_type: attachment.type,
-            ...(attachment.contentId ? { content_id: attachment.contentId } : {}),
-          })),
-        }
-      : {}),
-  };
-
-  const res = await fetchImpl("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${env.RESEND_API_KEY}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(body),
-  });
-  const data = (await res.json().catch(() => ({}))) as {
-    id?: string;
-    message?: string;
-    name?: string;
-  };
-  if (!res.ok) {
-    throw new Error(`Resend ${res.status}: ${data.message || data.name || "send failed"}`);
-  }
-  return { id: data.id || null, via: "resend" };
-}
-
-export function sendExternal(
-  env: Pick<Env, "EMAIL" | "RESEND_API_KEY">,
-  msg: OutboundMessage,
-  fetchImpl: typeof fetch = fetch,
-): Promise<SendResult> {
-  if (!isUnset(env.RESEND_API_KEY)) {
-    return sendViaResend(env, msg, fetchImpl);
-  }
+export function sendExternal(env: Pick<Env, "EMAIL">, msg: OutboundMessage): Promise<SendResult> {
   return sendViaBinding(env, msg);
 }
 
-export function outboundMode(env: Pick<Env, "EMAIL" | "RESEND_API_KEY">): OutboundMode {
-  if (!isUnset(env.RESEND_API_KEY)) return "resend";
+export function outboundMode(env: Pick<Env, "EMAIL">): OutboundMode {
   if (env.EMAIL?.send) return "cloudflare";
   return "none";
 }

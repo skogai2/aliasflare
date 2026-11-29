@@ -22,7 +22,6 @@ export default defineConfig({
       EMAIL: bindings.sendEmail({}),
       DOMAIN: bindings.secret(),
       DESTINATION: bindings.secret(),
-      RESEND_API_KEY: bindings.secret(),
       AUTO_CREATE: bindings.text("true"),
       FORWARD_MODE: bindings.text("rewrite"),
       BLOCK_TRACKERS: bindings.text("true"),

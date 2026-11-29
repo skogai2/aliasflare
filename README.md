@@ -7,7 +7,7 @@ Headless Cloudflare Email Routing alias, verification code, reverse-reply, and M
 `skogmail` runs as a single Cloudflare Worker backed by D1 and Email Routing:
 
 - **Inbound email (`email` handler):** Catch-all routing receives mail for any address on configured `DOMAIN` zones, auto-creates aliases (unless `AUTO_CREATE=false`), blocks disabled aliases, strips tracking pixels (`BLOCK_TRACKERS=true`), extracts 4–8 digit verification/OTP codes (`CODE_IN_SUBJECT=true`), tags forwarded mail with an informational banner (`BANNER=true`), and sets `Reply-To: reply+<token>@<domain>` for anonymous replies.
-- **Reverse-alias replies:** Replies from `DESTINATION` to `reply+<token>@<domain>` verify SPF/DKIM/DMARC, scrub the real `DESTINATION` address from text/HTML, clean `[code]` prefixes from subjects, and send back out as the alias via Resend (`RESEND_API_KEY`) or Cloudflare Email Sending (`EMAIL`).
+- **Reverse-alias replies:** Replies from `DESTINATION` to `reply+<token>@<domain>` verify SPF/DKIM/DMARC, scrub the real `DESTINATION` address from text/HTML, clean `[code]` prefixes from subjects, and send back out as the alias via Cloudflare Email Sending (`EMAIL`).
 - **Headless HTTP API (`/api/*`) & MCP (`/mcp`):** Authenticated JSON REST API and Streamable HTTP JSON-RPC 2.0 MCP server (`2025-06-18`) for managing aliases, reading recent messages, fetching verification codes, and sending outbound alias mail.
 - **Cloudflare operations (`mise-tasks/`):** Standalone `cf` + `wrangler` + `jq` automation for Email Routing DNS, rules, catch-alls, destination addresses, Cloudflare Access setup, D1 migrations/queries, secrets, builds, deploys, log tailing, and headless CLI mail control.
 

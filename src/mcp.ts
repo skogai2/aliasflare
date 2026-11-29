@@ -98,7 +98,7 @@ export const TOOLS = [
     name: "send_from_alias",
     title: "Send email from alias",
     description:
-      "Send a plain-text email to someone FROM one of the user's aliases, so the real address stays hidden. Requires RESEND_API_KEY or Cloudflare Email Sending. " +
+      "Send a plain-text email to someone FROM one of the user's aliases, so the real address stays hidden. Requires Cloudflare Email Sending." +
       "This sends real mail: only call it when the user asked to send this exact message.",
     inputSchema: {
       type: "object",
@@ -144,7 +144,6 @@ async function callTool(
   args: Record<string, unknown>,
   store: Store,
   env: Env,
-  fetchImpl: typeof fetch,
 ) {
   switch (name) {
     case "create_alias":
@@ -194,28 +193,18 @@ async function callTool(
       }));
     }
     case "send_from_alias":
-      return sendFromAlias(
-        store,
-        env,
-        {
-          alias: String(args.alias ?? ""),
-          to: String(args.to ?? ""),
-          subject: String(args.subject ?? ""),
-          text: typeof args.text === "string" ? args.text : undefined,
-        },
-        fetchImpl,
-      );
+      return sendFromAlias(store, env, {
+        alias: String(args.alias ?? ""),
+        to: String(args.to ?? ""),
+        subject: String(args.subject ?? ""),
+        text: typeof args.text === "string" ? args.text : undefined,
+      });
     default:
       return undefined;
   }
 }
 
-export async function handleRpc(
-  msg: JsonRpcRequest,
-  store: Store,
-  env: Env,
-  fetchImpl: typeof fetch = fetch,
-) {
+export async function handleRpc(msg: JsonRpcRequest, store: Store, env: Env) {
   if (!msg || msg.jsonrpc !== "2.0" || typeof msg.method !== "string") {
     return rpcError(msg?.id, -32600, "Invalid Request");
   }
@@ -256,7 +245,7 @@ export async function handleRpc(
           ? (params.arguments as Record<string, unknown>)
           : {};
       try {
-        const result = await callTool(toolName, args, store, env, fetchImpl);
+        const result = await callTool(toolName, args, store, env);
         return isNotification ? null : rpcOk(id, textContent(result));
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);

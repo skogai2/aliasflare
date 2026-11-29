@@ -1,6 +1,6 @@
 export type ForwardMode = "rewrite" | "passthrough";
 export type AccessMode = "enforce" | "none";
-export type OutboundMode = "cloudflare" | "resend" | "none";
+export type OutboundMode = "cloudflare" | "none";
 
 export interface EmailAttachmentInput {
   filename: string;
@@ -34,7 +34,6 @@ export interface Env {
   EMAIL?: EmailBinding;
   DOMAIN: string;
   DESTINATION: string;
-  RESEND_API_KEY?: string;
   AUTO_CREATE?: string;
   FORWARD_MODE?: string;
   BLOCK_TRACKERS?: string;

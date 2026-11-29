@@ -91,7 +91,6 @@ export function baseEnv(overrides: Partial<Env> = {}): {
     EMAIL: recorder.binding,
     DOMAIN: "skogai.se,skogsund.se",
     DESTINATION: "owner@gmail.com",
-    RESEND_API_KEY: "none",
     AUTO_CREATE: "true",
     FORWARD_MODE: "rewrite",
     BLOCK_TRACKERS: "true",
